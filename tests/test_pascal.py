@@ -645,3 +645,47 @@ def test_pascal_regex_stray_apostrophe_keeps_following_class(tmp_path, prefix):
     labels = {n["id"]: n["label"] for n in r["nodes"]}
     assert [(labels[e["source"]], labels[e["target"]], e["source_location"])
             for e in _edges_with_relation(r, "method")] == [("TReal", "Foo()", "L7")]
+
+
+@pytest.mark.parametrize("ext", ["lfm", "dfm"])
+def test_form_collection_item_end_does_not_close_component(tmp_path, ext):
+    """`item ... end` entries of a collection property are not components, so
+    their `end` must not pop the component that owns the collection."""
+    from graphify.extract import extract_delphi_form, extract_lazarus_form
+
+    p = tmp_path / f"collection.{ext}"
+    p.write_text(
+        "object Form1: TForm1\n"
+        "  object Grid1: TDBGrid\n"
+        "    Columns = <\n"
+        "      item\n"
+        "        Title = 'A'\n"
+        "        Buttons = <\n"
+        "          item\n"
+        "          end\n"
+        "          item\n"
+        "          end>\n"
+        "      end\n"
+        "      item\n"
+        "        Title = 'B'\n"
+        "      end>\n"
+        "    OnDblClick = Grid1DblClick\n"
+        "    object Btn1: TButton\n"
+        "      Items = <>\n"
+        "    end\n"
+        "  end\n"
+        "  object Panel1: TPanel\n"
+        "  end\n"
+        "end\n",
+        encoding="utf-8",
+    )
+    r = (extract_lazarus_form if ext == "lfm" else extract_delphi_form)(p)
+    labels = {n["id"]: n["label"] for n in r["nodes"]}
+    edges = {(labels[e["source"]], e["relation"], labels[e["target"]]) for e in r["edges"]}
+    assert edges == {
+        (p.name, "contains", "TForm1"),
+        ("TForm1", "contains", "TDBGrid"),
+        ("TDBGrid", "references", "Grid1DblClick()"),
+        ("TDBGrid", "contains", "TButton"),
+        ("TForm1", "contains", "TPanel"),
+    }
