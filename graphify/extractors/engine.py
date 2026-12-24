@@ -11647,6 +11647,23 @@ def _extract_generic(
                 return nid
         return ensure_named_node(str(name), line)
 
+    def ensure_parent_stub(base_name: str) -> str:
+        # Unlike ensure_named_node, a PHP/Java/Groovy parent stub carries no
+        # `origin_file`; keep the two separate so the emitted nodes don't change.
+        base_nid = _make_id(stem, base_name)
+        if base_nid not in seen_ids:
+            base_nid = _make_id(base_name)
+            if base_nid not in seen_ids:
+                nodes.append({
+                    "id": base_nid,
+                    "label": base_name,
+                    "file_type": "code",
+                    "source_file": "",
+                    "source_location": "",
+                })
+                seen_ids.add(base_nid)
+        return base_nid
+
     def ensure_named_node(name: str, line: int) -> str:
         nonlocal cpp_namespace_aliases
         if isinstance(name, _CppQualifiedName):
@@ -12251,21 +12268,8 @@ def _extract_generic(
             # PHP-specific: extends → inherits, implements → implements, use → mixes_in
             if config.ts_module == "tree_sitter_php":
                 def _php_emit_base(base_name: str, rel: str, at_line: int) -> None:
-                    if not base_name:
-                        return
-                    base_nid = _make_id(stem, base_name)
-                    if base_nid not in seen_ids:
-                        base_nid = _make_id(base_name)
-                        if base_nid not in seen_ids:
-                            nodes.append({
-                                "id": base_nid,
-                                "label": base_name,
-                                "file_type": "code",
-                                "source_file": "",
-                                "source_location": "",
-                            })
-                            seen_ids.add(base_nid)
-                    add_edge(class_nid, base_nid, rel, at_line)
+                    if base_name:
+                        add_edge(class_nid, ensure_parent_stub(base_name), rel, at_line)
 
                 for child in node.children:
                     if child.type == "base_clause":
@@ -12614,21 +12618,8 @@ def _extract_generic(
             # Java-specific: extends (superclass) / implements (interfaces) / interface-extends
             if config.ts_module in ("tree_sitter_java", "tree_sitter_groovy"):
                 def _emit_java_parent(base_name: str, rel: str, at_line: int) -> None:
-                    if not base_name:
-                        return
-                    base_nid = _make_id(stem, base_name)
-                    if base_nid not in seen_ids:
-                        base_nid = _make_id(base_name)
-                        if base_nid not in seen_ids:
-                            nodes.append({
-                                "id": base_nid,
-                                "label": base_name,
-                                "file_type": "code",
-                                "source_file": "",
-                                "source_location": "",
-                            })
-                            seen_ids.add(base_nid)
-                    add_edge(class_nid, base_nid, rel, at_line)
+                    if base_name:
+                        add_edge(class_nid, ensure_parent_stub(base_name), rel, at_line)
 
                 def _emit_java_parent_type(type_node, rel: str, at_line: int) -> None:
                     refs: list[tuple[str, str]] = []
