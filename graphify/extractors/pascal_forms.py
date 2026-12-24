@@ -47,9 +47,13 @@ def _extract_form_text(path: Path, text: str) -> dict:
 
     obj_re = re.compile(r"^\s*(?:object|inherited|inline)\s+\w+\s*:\s*(\w+)", re.IGNORECASE)
     event_re = re.compile(r"^\s*On\w+\s*=\s*(\w+)", re.IGNORECASE)
-    end_re = re.compile(r"^\s*end\s*$", re.IGNORECASE)
+    # A collection property (`Columns = <`) lists its entries as `item ... end`,
+    # the last one closed by `end>`.
+    item_re = re.compile(r"^\s*item\s*$", re.IGNORECASE)
+    end_re = re.compile(r"^\s*end\s*>?\s*$", re.IGNORECASE)
 
-    # Stack of node IDs representing the nesting of object...end blocks
+    # Stack of node IDs representing the nesting of object...end blocks. A
+    # collection item repeats its owner, so its `end` doesn't close the owner.
     stack: list[str] = [file_nid]
 
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -68,6 +72,10 @@ def _extract_form_text(path: Path, text: str) -> dict:
             handler_nid = _make_id(stem, handler)
             add_node(handler_nid, f"{handler}()", lineno)
             add_edge(stack[-1], handler_nid, "references", lineno, context="event")
+            continue
+
+        if item_re.match(line):
+            stack.append(stack[-1])
             continue
 
         if end_re.match(line) and len(stack) > 1:
