@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from graphify.extractors.base import _file_stem, _make_id, _read_source_bytes, _read_text
+from graphify.extractors.base import (
+    _ensure_named_stub,
+    _file_stem,
+    _make_id,
+    _read_source_bytes,
+    _read_text,
+)
 
 
 _FORTRAN_CPP_EXTS = {".F", ".F90", ".F95", ".F03", ".F08"}
@@ -144,28 +150,7 @@ def extract_fortran(path: Path) -> dict:
         return None
 
     def ensure_named_node(name: str, line: int) -> str:
-        nid = _make_id(stem, name)
-        if nid in seen_ids:
-            return nid
-        nid = _make_id(name)
-        if nid not in seen_ids:
-            # The name isn't defined in this file, so this is a cross-file reference
-            # (e.g. a `Thing` type annotation imported from another module). Emit a
-            # SOURCELESS stub — like the inheritance-base path below — so the
-            # corpus-level rewire can collapse it onto the real definition. A sourced
-            # stub here makes _disambiguate_colliding_node_ids bake the referencing
-            # file's path (with extension) into the id and blocks the rewire, which is
-            # the phantom-duplicate-node bug (#1402).
-            seen_ids.add(nid)
-            nodes.append({
-                "id": nid,
-                "label": name,
-                "file_type": "code",
-                "source_file": "",
-                "source_location": "",
-                "origin_file": str_path,
-            })
-        return nid
+        return _ensure_named_stub(name, stem, str_path, nodes, seen_ids)
 
     def emit_signature_refs(scope_node, fn_nid: str, is_function: bool) -> None:
         """Emit references[parameter_type] / references[return_type] edges for

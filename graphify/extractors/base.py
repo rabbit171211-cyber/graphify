@@ -144,6 +144,33 @@ def _make_id(*parts: str) -> str:
     return make_id(*parts)
 
 
+def _ensure_named_stub(
+    name: str, stem: str, str_path: str, nodes: list[dict], seen_ids: set[str],
+) -> str:
+    """Id of ``name`` in this file, else of a sourceless cross-file stub."""
+    nid = _make_id(stem, name)
+    if nid in seen_ids:
+        return nid
+    nid = _make_id(name)
+    if nid not in seen_ids:
+        # The name isn't defined in this file, so this is a cross-file reference
+        # (e.g. a `Thing` type annotation imported from another module). Emit a
+        # SOURCELESS stub so the corpus-level rewire can collapse it onto the real
+        # definition. A sourced stub here makes _disambiguate_colliding_node_ids
+        # bake the referencing file's path (with extension) into the id and blocks
+        # the rewire, which is the phantom-duplicate-node bug (#1402).
+        seen_ids.add(nid)
+        nodes.append({
+            "id": nid,
+            "label": name,
+            "file_type": "code",
+            "source_file": "",
+            "source_location": "",
+            "origin_file": str_path,
+        })
+    return nid
+
+
 def _read_text(node, source: bytes) -> str:
     return source[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
 
