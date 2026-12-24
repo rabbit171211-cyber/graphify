@@ -64,7 +64,12 @@ def _extract_form_text(path: Path, text: str) -> dict:
             if nid in seen_ids:
                 # Another component of this class: key it by its parent and name
                 # so it keeps its own containment and event edges.
-                nid = _make_id(stack[-1], name)
+                base_nid = nid = _make_id(stack[-1], name)
+                # That ID can itself be taken; number it until it is free.
+                n = 2
+                while nid in seen_ids:
+                    nid = _make_id(base_nid, str(n))
+                    n += 1
             add_node(nid, class_name, lineno)
             add_edge(stack[-1], nid, "contains", lineno)
             stack.append(nid)
