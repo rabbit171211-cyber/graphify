@@ -449,9 +449,10 @@ def test_dfm_event_inside_inherited_block_scoped_to_it():
 
 
 def _form_edges(r):
-    """Edges as (source, relation, target), each node written label@location."""
+    """Count of each (source, relation, target), nodes written label@location."""
+    from collections import Counter
     names = {n["id"]: f"{n['label']}@{n['source_location']}" for n in r["nodes"]}
-    return {(names[e["source"]], e["relation"], names[e["target"]]) for e in r["edges"]}
+    return Counter((names[e["source"]], e["relation"], names[e["target"]]) for e in r["edges"])
 
 
 @pytest.mark.parametrize("suffix", [".dfm", ".lfm"])
@@ -479,7 +480,7 @@ object Form1: TForm1
   end
 end
 """)
-    assert _form_edges(_DISPATCH[suffix](form)) == {
+    assert _form_edges(_DISPATCH[suffix](form)) == dict.fromkeys([
         (f"twins{suffix}@L1", "contains", "TForm1@L1"),
         ("TForm1@L1", "contains", "TPanel@L2"),
         ("TPanel@L2", "contains", "TEdit@L3"),
@@ -489,7 +490,39 @@ end
         ("TEdit@L8", "references", "Edit2Change()@L9"),
         ("TForm1@L1", "contains", "TPanel@L12"),
         ("TPanel@L12", "contains", "TEdit@L13"),
-    }
+    ], 1)
+
+
+@pytest.mark.parametrize("suffix", [".dfm", ".lfm"])
+def test_form_component_id_collision_keeps_components_distinct(tmp_path, suffix):
+    # Panel2's parent-and-name ID (TForm1 + Panel2) is already taken by the
+    # class ID of Other: TForm1_Panel2, and the next suffixed ID by Third.
+    from graphify.extract import _DISPATCH
+    form = tmp_path / f"twins{suffix}"
+    form.write_text("""\
+object Form1: TForm1
+  object Other: TForm1_Panel2
+  end
+  object Third: TForm1_Panel2_2
+  end
+  object Panel1: TPanel
+  end
+  object Panel2: TPanel
+    object Edit1: TEdit
+      OnChange = Edit1Change
+    end
+  end
+end
+""")
+    assert _form_edges(_DISPATCH[suffix](form)) == dict.fromkeys([
+        (f"twins{suffix}@L1", "contains", "TForm1@L1"),
+        ("TForm1@L1", "contains", "TForm1_Panel2@L2"),
+        ("TForm1@L1", "contains", "TForm1_Panel2_2@L4"),
+        ("TForm1@L1", "contains", "TPanel@L6"),
+        ("TForm1@L1", "contains", "TPanel@L8"),
+        ("TPanel@L8", "contains", "TEdit@L9"),
+        ("TEdit@L9", "references", "Edit1Change()@L10"),
+    ], 1)
 
 
 def test_dfm_binary_returns_empty_not_crash():
