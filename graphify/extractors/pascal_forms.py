@@ -45,21 +45,33 @@ def _extract_form_text(path: Path, text: str) -> dict:
     file_nid = _make_id(str(path))
     add_node(file_nid, path.name, 1)
 
-    obj_re = re.compile(r"^\s*(?:object|inherited|inline)\s+\w+\s*:\s*(\w+)", re.IGNORECASE)
+    obj_re = re.compile(r"^\s*(?:object|inherited|inline)\s+(\w+)\s*:\s*(\w+)", re.IGNORECASE)
     event_re = re.compile(r"^\s*On\w+\s*=\s*(\w+)", re.IGNORECASE)
-    end_re = re.compile(r"^\s*end\s*$", re.IGNORECASE)
+    # A collection property (`Columns = <`) holds `item ... end` blocks, the last
+    # one closed by `end>`.
+    item_re = re.compile(r"^\s*item(?:\s*\[\s*\d+\s*\])?\s*$", re.IGNORECASE)
+    end_re = re.compile(r"^\s*end\s*>?\s*$", re.IGNORECASE)
 
-    # Stack of node IDs representing the nesting of object...end blocks
+    # Stack of node IDs representing the nesting of object...end blocks. An item
+    # is not a component, so it re-pushes its owner to balance its own `end`.
     stack: list[str] = [file_nid]
 
     for lineno, line in enumerate(text.splitlines(), 1):
         m = obj_re.match(line)
         if m:
-            class_name = m.group(1)
+            name, class_name = m.groups()
             nid = _make_id(stem, class_name)
+            if nid in seen_ids:
+                # Another component of this class: key it by its parent and name
+                # so it keeps its own containment and event edges.
+                nid = _make_id(stack[-1], name)
             add_node(nid, class_name, lineno)
             add_edge(stack[-1], nid, "contains", lineno)
             stack.append(nid)
+            continue
+
+        if item_re.match(line):
+            stack.append(stack[-1])
             continue
 
         m = event_re.match(line)
@@ -90,7 +102,7 @@ def extract_lazarus_form(path: Path) -> dict:
 
     Produces nodes for:
     - The form file itself
-    - Each component class encountered (TForm1, TButton, TPanel, ...)
+    - Each component, labelled by its class (TForm1, TButton, TPanel, ...)
     - Event handler names referenced by OnXxx properties
 
     Produces edges for:
