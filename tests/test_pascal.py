@@ -448,6 +448,50 @@ def test_dfm_event_inside_inherited_block_scoped_to_it():
     ), "OnClick inside the inherited block should reference the inherited panel, not an ancestor"
 
 
+def _form_edges(r):
+    """Edges as (source, relation, target), each node written label@location."""
+    names = {n["id"]: f"{n['label']}@{n['source_location']}" for n in r["nodes"]}
+    return {(names[e["source"]], e["relation"], names[e["target"]]) for e in r["edges"]}
+
+
+@pytest.mark.parametrize("suffix", [".dfm", ".lfm"])
+def test_form_same_class_components_stay_distinct(tmp_path, suffix):
+    # Components were keyed by class alone, so the second TPanel/TEdit merged
+    # into the first one along with its children and handlers. The two Edit2
+    # share a name too, as in two instances of the same frame.
+    from graphify.extract import _DISPATCH
+    form = tmp_path / f"twins{suffix}"
+    form.write_text("""\
+object Form1: TForm1
+  object Panel1: TPanel
+    object Edit1: TEdit
+      OnChange = Edit1Change
+    end
+  end
+  object Panel2: TPanel
+    object Edit2: TEdit
+      OnChange = Edit2Change
+    end
+  end
+  object Panel3: TPanel
+    object Edit2: TEdit
+    end
+  end
+end
+""")
+    assert _form_edges(_DISPATCH[suffix](form)) == {
+        (f"twins{suffix}@L1", "contains", "TForm1@L1"),
+        ("TForm1@L1", "contains", "TPanel@L2"),
+        ("TPanel@L2", "contains", "TEdit@L3"),
+        ("TEdit@L3", "references", "Edit1Change()@L4"),
+        ("TForm1@L1", "contains", "TPanel@L7"),
+        ("TPanel@L7", "contains", "TEdit@L8"),
+        ("TEdit@L8", "references", "Edit2Change()@L9"),
+        ("TForm1@L1", "contains", "TPanel@L12"),
+        ("TPanel@L12", "contains", "TEdit@L13"),
+    }
+
+
 def test_dfm_binary_returns_empty_not_crash():
     from graphify.extract import extract_delphi_form
     import tempfile, pathlib

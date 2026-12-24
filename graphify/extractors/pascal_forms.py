@@ -45,7 +45,7 @@ def _extract_form_text(path: Path, text: str) -> dict:
     file_nid = _make_id(str(path))
     add_node(file_nid, path.name, 1)
 
-    obj_re = re.compile(r"^\s*(?:object|inherited|inline)\s+\w+\s*:\s*(\w+)", re.IGNORECASE)
+    obj_re = re.compile(r"^\s*(?:object|inherited|inline)\s+(\w+)\s*:\s*(\w+)", re.IGNORECASE)
     event_re = re.compile(r"^\s*On\w+\s*=\s*(\w+)", re.IGNORECASE)
     # A collection property (`Columns = <`) lists its entries as `item ... end`,
     # the last one closed by `end>`.
@@ -59,8 +59,12 @@ def _extract_form_text(path: Path, text: str) -> dict:
     for lineno, line in enumerate(text.splitlines(), 1):
         m = obj_re.match(line)
         if m:
-            class_name = m.group(1)
+            name, class_name = m.groups()
             nid = _make_id(stem, class_name)
+            if nid in seen_ids:
+                # Another component of this class: key it by its parent and name
+                # so it keeps its own containment and event edges.
+                nid = _make_id(stack[-1], name)
             add_node(nid, class_name, lineno)
             add_edge(stack[-1], nid, "contains", lineno)
             stack.append(nid)
@@ -98,7 +102,7 @@ def extract_lazarus_form(path: Path) -> dict:
 
     Produces nodes for:
     - The form file itself
-    - Each component class encountered (TForm1, TButton, TPanel, ...)
+    - Each component, labelled by its class (TForm1, TButton, TPanel, ...)
     - Event handler names referenced by OnXxx properties
 
     Produces edges for:
